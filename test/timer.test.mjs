@@ -1,0 +1,393 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { execFileSync } from "node:child_process";
+
+const root = path.resolve(import.meta.dirname, "..");
+
+function read(rel) {
+  return fs.readFileSync(path.join(root, rel), "utf8");
+}
+
+function extractInlineScript(html) {
+  const matches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(matches.length, 1, "Expected exactly one inline <script> tag");
+  return matches[0][1];
+}
+
+test("vicuna-plugin.json is valid and references existing files", () => {
+  const manifest = JSON.parse(read("vicuna-plugin.json"));
+  assert.equal(manifest.id, "pomodoro");
+  assert.equal(manifest.name, "Pomodoro Timer");
+  assert.equal(manifest.version, "0.1.0");
+  assert.ok(typeof manifest.description === "string" && manifest.description.length > 0);
+  assert.equal(manifest.icon, "pomodoro.svg");
+  assert.ok(Array.isArray(manifest.panels) && manifest.panels.length === 1);
+  assert.deepEqual(manifest.panels[0], {
+    id: "timer",
+    title: "Pomodoro",
+    icon: "pomodoro.svg",
+    entry: "pomodoro.html",
+  });
+  assert.ok(fs.existsSync(path.join(root, manifest.icon)));
+  assert.ok(fs.existsSync(path.join(root, manifest.panels[0].entry)));
+});
+
+test("pomodoro.svg is valid and satisfies Vicuna icon allowlist rules", () => {
+  const svg = read("pomodoro.svg").trim();
+  assert.ok(svg.startsWith("<svg ") && svg.endsWith("</svg>"));
+  assert.ok(svg.includes('viewBox="0 0 32 32"'));
+  assert.equal(/\bstyle\s*=/.test(svg), false, "SVG must not use style=");
+  assert.equal(/\bon[a-z]+\s*=/i.test(svg), false, "SVG must not use on* handlers");
+  assert.equal(svg.includes("&"), false, "SVG must not contain & entities");
+  assert.equal(/\bhref\s*=/i.test(svg), false, "SVG must not contain external hrefs");
+  // Ensure only simple shape/container tags are used
+  const tags = [...svg.matchAll(/<\/?([a-zA-Z0-9:-]+)/g)].map((m) => m[1]);
+  const allowed = new Set(["svg", "circle", "rect", "path"]);
+  for (const tag of tags) {
+    assert.ok(allowed.has(tag), `Disallowed SVG tag: ${tag}`);
+  }
+});
+
+test("pomodoro.html has zero external network URLs and valid JS syntax", () => {
+  const html = read("pomodoro.html");
+  assert.equal(/https?:\/\//i.test(html), false, "pomodoro.html must not contain http:// or https:// URLs");
+  const script = extractInlineScript(html);
+
+  // Verify syntax with node --check via stdin
+  execFileSync(process.execPath, ["--check", "--input-type=commonjs"], {
+    input: script,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+});
+
+function createHarness({ initialStorage = {}, nowMs = Date.UTC(2026, 10, 28, 12, 0, 0) } = {}) {
+  const html = read("pomodoro.html");
+  const script = extractInlineScript(html);
+
+  let currentNow = nowMs;
+  const storage = new Map(Object.entries(initialStorage));
+  const sentMessages = [];
+  const titleHistory = [];
+  const listeners = { window: new Map(), document: new Map() };
+  const intervals = new Map();
+  let nextIntervalId = 1;
+
+  function makeEl(id = "", tagName = "DIV", extra = {}) {
+    const classes = new Set(extra.classes || []);
+    const attrs = new Map(Object.entries(extra.attrs || {}));
+    const elListeners = new Map();
+    return {
+      id,
+      tagName,
+      value: extra.value ?? "",
+      checked: extra.checked ?? false,
+      textContent: "",
+      title: "",
+      dataset: { ...(extra.dataset || {}) },
+      style: {
+        _props: new Map(),
+        width: "",
+        colorScheme: "",
+        setProperty(k, v) { this._props.set(k, v); },
+      },
+      classList: {
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        contains(c) { return classes.has(c); },
+        toggle(c, force) {
+          if (force === undefined) {
+            if (classes.has(c)) { classes.delete(c); return false; }
+            classes.add(c); return true;
+          }
+          if (force) classes.add(c); else classes.delete(c);
+          return Boolean(force);
+        },
+      },
+      setAttribute(k, v) { attrs.set(k, String(v)); },
+      getAttribute(k) { return attrs.get(k); },
+      addEventListener(type, fn) {
+        if (!elListeners.has(type)) elListeners.set(type, []);
+        elListeners.get(type).push(fn);
+      },
+      click() {
+        for (const fn of elListeners.get("click") || []) fn({ target: this, preventDefault() {} });
+      },
+    };
+  }
+
+  const modeBtns = [
+    makeEl("", "BUTTON", { dataset: { mode: "pomodoro" } }),
+    makeEl("", "BUTTON", { dataset: { mode: "short" } }),
+    makeEl("", "BUTTON", { dataset: { mode: "long" } }),
+  ];
+
+  const byId = {
+    clock: makeEl("clock"),
+    progressFill: makeEl("progressFill"),
+    startPauseBtn: makeEl("startPauseBtn", "BUTTON"),
+    resetBtn: makeEl("resetBtn", "BUTTON", { classes: ["hidden"] }),
+    skipBtn: makeEl("skipBtn", "BUTTON"),
+    countBtn: makeEl("countBtn", "BUTTON"),
+    statusText: makeEl("statusText"),
+    settingsToggle: makeEl("settingsToggle", "BUTTON"),
+    settingsPanel: makeEl("settingsPanel"),
+    settingsClose: makeEl("settingsClose", "BUTTON"),
+    saveSettingsBtn: makeEl("saveSettingsBtn", "BUTTON"),
+    testChimeBtn: makeEl("testChimeBtn", "BUTTON"),
+    inPomodoro: makeEl("inPomodoro", "INPUT", { value: "25" }),
+    inShort: makeEl("inShort", "INPUT", { value: "5" }),
+    inLong: makeEl("inLong", "INPUT", { value: "15" }),
+    inInterval: makeEl("inInterval", "INPUT", { value: "4" }),
+    inAutoBreaks: makeEl("inAutoBreaks", "INPUT", { checked: false }),
+    inAutoPomodoros: makeEl("inAutoPomodoros", "INPUT", { checked: false }),
+    inChime: makeEl("inChime", "INPUT", { checked: true }),
+  };
+
+  const docEl = makeEl("html", "HTML", { dataset: { theme: "light", mode: "pomodoro" } });
+  const document = {
+    title: "Pomodoro",
+    documentElement: docEl,
+    getElementById(id) { return byId[id] || null; },
+    querySelectorAll(sel) { return sel === ".mode-btn" ? modeBtns : []; },
+    addEventListener(type, fn) {
+      if (!listeners.document.has(type)) listeners.document.set(type, []);
+      listeners.document.get(type).push(fn);
+    },
+  };
+
+  function dispatchMessage(data) {
+    for (const fn of listeners.window.get("message") || []) {
+      fn({ source: parentObj, data });
+    }
+  }
+
+  const parentObj = {
+    postMessage(msg) {
+      sentMessages.push(msg);
+      if (msg.method === "getTheme") {
+        queueMicrotask(() => dispatchMessage({ vicuna: 1, id: msg.id, result: { base: "dark", vars: { "--bg": "#111" } } }));
+      } else if (msg.method === "storage.get") {
+        const val = storage.has(msg.params.key) ? structuredClone(storage.get(msg.params.key)) : null;
+        queueMicrotask(() => dispatchMessage({ vicuna: 1, id: msg.id, result: val }));
+      } else if (msg.method === "storage.set") {
+        storage.set(msg.params.key, structuredClone(msg.params.value));
+        queueMicrotask(() => dispatchMessage({ vicuna: 1, id: msg.id, result: true }));
+      } else if (msg.method === "setTitle") {
+        titleHistory.push(msg.params.title);
+        queueMicrotask(() => dispatchMessage({ vicuna: 1, id: msg.id, result: true }));
+      } else {
+        queueMicrotask(() => dispatchMessage({ vicuna: 1, id: msg.id, error: "unknown method" }));
+      }
+    },
+  };
+
+  class FakeDate extends Date {
+    constructor(...args) {
+      if (args.length === 0) super(currentNow);
+      else super(...args);
+    }
+    static now() { return currentNow; }
+  }
+
+  const sandbox = {
+    document,
+    parent: parentObj,
+    Date: FakeDate,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Map,
+    Promise,
+    Error,
+    addEventListener(type, fn) {
+      if (!listeners.window.has(type)) listeners.window.set(type, []);
+      listeners.window.get(type).push(fn);
+    },
+    setInterval(fn, ms) {
+      const id = nextIntervalId++;
+      intervals.set(id, { fn, ms });
+      return id;
+    },
+    clearInterval(id) {
+      intervals.delete(id);
+    },
+  };
+  sandbox.window = sandbox;
+
+  vm.runInNewContext(script, sandbox);
+
+  async function flush() {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  }
+
+  function advanceMs(ms) {
+    currentNow += ms;
+    for (const { fn } of [...intervals.values()]) fn();
+  }
+
+  return {
+    byId,
+    modeBtns,
+    docEl,
+    storage,
+    sentMessages,
+    titleHistory,
+    dispatchMessage,
+    flush,
+    advanceMs,
+    getNow: () => currentNow,
+  };
+}
+
+test("timer uses global storage, ignores context events, and formats/deduplicates setTitle", async () => {
+  const h = createHarness();
+  await h.flush();
+
+  assert.equal(h.byId.clock.textContent, "25:00");
+  assert.equal(h.docEl.dataset.theme, "dark");
+  assert.deepEqual(h.titleHistory, ["Pomodoro"]);
+
+  // Workspace context events must be ignored
+  h.dispatchMessage({ vicuna: 1, event: "context", data: { workspace: "/tmp/other" } });
+  await h.flush();
+  assert.equal(h.byId.clock.textContent, "25:00");
+
+  // Start timer
+  h.byId.startPauseBtn.click();
+  await h.flush();
+  assert.equal(h.byId.startPauseBtn.textContent, "PAUSE");
+  assert.equal(h.titleHistory.at(-1), "25:00 - Time to focus!");
+
+  // Multiple 250ms ticks within the same second should NOT spam setTitle
+  const countBefore = h.titleHistory.length;
+  h.advanceMs(250);
+  h.advanceMs(250);
+  assert.equal(h.titleHistory.length, countBefore);
+
+  // Crossing a 1-second boundary updates clock and setTitle once
+  h.advanceMs(600);
+  await h.flush();
+  assert.equal(h.byId.clock.textContent, "24:59");
+  assert.equal(h.titleHistory.at(-1), "24:59 - Time to focus!");
+
+  // Storage keys must be global ("state"), never workspace-scoped
+  assert.ok(h.storage.has("state"));
+  for (const key of h.storage.keys()) {
+    assert.ok(key === "state" || key === "settings", `Unexpected storage key: ${key}`);
+  }
+});
+
+test("timer completes drift-free, increments count, and cycles to long break at interval", async () => {
+  const startMs = Date.UTC(2026, 10, 28, 12, 0, 0);
+  const h = createHarness({
+    nowMs: startMs,
+    initialStorage: {
+      settings: {
+        pomodoroMin: 1,
+        shortBreakMin: 1,
+        longBreakMin: 2,
+        longBreakInterval: 2,
+        autoStartBreaks: false,
+        autoStartPomodoros: false,
+        chimeEnabled: false,
+      },
+    },
+  });
+  await h.flush();
+  assert.equal(h.byId.clock.textContent, "01:00");
+
+  // First pomodoro -> Short Break
+  h.byId.startPauseBtn.click();
+  h.advanceMs(60_000);
+  await h.flush();
+  assert.equal(h.docEl.dataset.mode, "short");
+  assert.equal(h.byId.clock.textContent, "01:00");
+  assert.equal(h.byId.countBtn.textContent, "#1");
+  assert.equal(h.byId.statusText.textContent, "Time for a break!");
+
+  // Start short break and check break tab title
+  h.byId.startPauseBtn.click();
+  h.advanceMs(4000);
+  await h.flush();
+  assert.equal(h.byId.clock.textContent, "00:56");
+  assert.equal(h.titleHistory.at(-1), "00:56 - Time for a break!");
+
+  // Complete short break -> back to pomodoro #2
+  h.advanceMs(56_000);
+  await h.flush();
+  assert.equal(h.docEl.dataset.mode, "pomodoro");
+  assert.equal(h.byId.countBtn.textContent, "#2");
+
+  // Second pomodoro -> Long Break (interval = 2)
+  h.byId.startPauseBtn.click();
+  h.advanceMs(60_000);
+  await h.flush();
+  assert.equal(h.docEl.dataset.mode, "long");
+  assert.equal(h.byId.clock.textContent, "02:00");
+  assert.equal(h.storage.get("state").completedCount, 2);
+});
+
+test("updating settings while idle immediately updates displayed duration", async () => {
+  const h = createHarness();
+  await h.flush();
+  assert.equal(h.byId.clock.textContent, "25:00");
+
+  h.byId.settingsToggle.click();
+  h.byId.inPomodoro.value = "30";
+  h.byId.saveSettingsBtn.click();
+  await h.flush();
+
+  assert.equal(h.byId.clock.textContent, "30:00");
+  assert.equal(h.storage.get("settings").pomodoroMin, 30);
+});
+
+test("restores a running timer across reload without drift and finishes expired timers cleanly", async () => {
+  const now = Date.UTC(2026, 10, 28, 12, 0, 0);
+  const today = (() => {
+    const d = new Date(now);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
+
+  // Still running (90s left)
+  const h1 = createHarness({
+    nowMs: now,
+    initialStorage: {
+      state: {
+        mode: "pomodoro",
+        running: true,
+        endAt: now + 90_000,
+        remainingSec: 1500,
+        completedCount: 1,
+        dateKey: today,
+      },
+    },
+  });
+  await h1.flush();
+  assert.equal(h1.byId.clock.textContent, "01:30");
+  assert.equal(h1.byId.startPauseBtn.textContent, "PAUSE");
+  assert.equal(h1.titleHistory.at(-1), "01:30 - Time to focus!");
+
+  // Already expired while closed
+  const h2 = createHarness({
+    nowMs: now,
+    initialStorage: {
+      state: {
+        mode: "pomodoro",
+        running: true,
+        endAt: now - 5_000,
+        remainingSec: 10,
+        completedCount: 0,
+        dateKey: today,
+      },
+    },
+  });
+  await h2.flush();
+  assert.equal(h2.docEl.dataset.mode, "short");
+  assert.equal(h2.byId.startPauseBtn.textContent, "START");
+  assert.equal(h2.storage.get("state").completedCount, 1);
+});

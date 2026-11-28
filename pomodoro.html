@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-mode="pomodoro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomodoro</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1f2328;
+    --muted: #6e7781;
+    --border: #e1e4e8;
+    --accent: #ba4949;
+    --accent-fg: #ffffff;
+    --card: #f8f9fa;
+    --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+    --mode: #ba4949;
+    --mode-dark: #9c3b3b;
+    --mode-tint: rgba(186, 73, 73, 0.08);
+    --mode-tint-strong: rgba(186, 73, 73, 0.16);
+    --mode-border: rgba(186, 73, 73, 0.24);
+    --surface-subtle: rgba(127, 127, 127, 0.08);
+    --surface-hover: rgba(127, 127, 127, 0.14);
+    --shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+  }
+
+  html[data-theme="dark"] {
+    --bg: #16181d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --border: #2c313a;
+    --card: #1e2128;
+    --surface-subtle: rgba(255, 255, 255, 0.06);
+    --surface-hover: rgba(255, 255, 255, 0.12);
+    --shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  }
+
+  html[data-mode="pomodoro"] {
+    --mode: #ba4949;
+    --mode-dark: #963838;
+    --mode-tint: rgba(186, 73, 73, 0.09);
+    --mode-tint-strong: rgba(186, 73, 73, 0.18);
+    --mode-border: rgba(186, 73, 73, 0.26);
+  }
+  html[data-theme="dark"][data-mode="pomodoro"] {
+    --mode: #d15b5b;
+    --mode-dark: #a64141;
+    --mode-tint: rgba(209, 91, 91, 0.13);
+    --mode-tint-strong: rgba(209, 91, 91, 0.24);
+    --mode-border: rgba(209, 91, 91, 0.32);
+  }
+
+  html[data-mode="short"] {
+    --mode: #38858a;
+    --mode-dark: #2c6a6e;
+    --mode-tint: rgba(56, 133, 138, 0.09);
+    --mode-tint-strong: rgba(56, 133, 138, 0.18);
+    --mode-border: rgba(56, 133, 138, 0.26);
+  }
+  html[data-theme="dark"][data-mode="short"] {
+    --mode: #48a1a6;
+    --mode-dark: #33777b;
+    --mode-tint: rgba(72, 161, 166, 0.13);
+    --mode-tint-strong: rgba(72, 161, 166, 0.24);
+    --mode-border: rgba(72, 161, 166, 0.32);
+  }
+
+  html[data-mode="long"] {
+    --mode: #397097;
+    --mode-dark: #2c5776;
+    --mode-tint: rgba(57, 112, 151, 0.09);
+    --mode-tint-strong: rgba(57, 112, 151, 0.18);
+    --mode-border: rgba(57, 112, 151, 0.26);
+  }
+  html[data-theme="dark"][data-mode="long"] {
+    --mode: #4d8ab5;
+    --mode-dark: #366688;
+    --mode-tint: rgba(77, 138, 181, 0.13);
+    --mode-tint-strong: rgba(77, 138, 181, 0.24);
+    --mode-border: rgba(77, 138, 181, 0.32);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 12px 16px;
+    overflow-y: auto;
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 380px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Top bar: mode tabs + gear button */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mode-pills {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+
+  .mode-btn {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 6px 6px;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.18s ease, color 0.18s ease;
+  }
+
+  .mode-btn:hover {
+    color: var(--text);
+  }
+
+  .mode-btn[aria-selected="true"] {
+    background: var(--mode);
+    color: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .icon-btn:hover {
+    color: var(--text);
+    border-color: var(--mode-border);
+    background: var(--mode-tint);
+  }
+
+  .icon-btn.active {
+    color: var(--mode);
+    border-color: var(--mode);
+    background: var(--mode-tint);
+  }
+
+  .icon-btn svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+  }
+
+  /* Main timer card */
+  .timer-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: 14px;
+    border: 1px solid var(--mode-border);
+    background: var(--card);
+    background-image: linear-gradient(180deg, var(--mode-tint) 0%, transparent 100%);
+    box-shadow: var(--shadow);
+    padding: 26px 18px 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    transition: border-color 0.25s ease, background-color 0.25s ease;
+  }
+
+  .progress-track {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--surface-subtle);
+  }
+
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--mode);
+    transition: width 0.25s linear, background-color 0.25s ease;
+  }
+
+  .clock {
+    font-size: clamp(3.1rem, 17vw, 4.6rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    user-select: none;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .btn-primary {
+    min-width: 132px;
+    height: 44px;
+    padding: 0 24px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--mode);
+    color: #ffffff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 4px 0 var(--mode-dark);
+    transform: translateY(0);
+    transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.2s ease, opacity 0.15s ease;
+  }
+
+  .btn-primary:hover {
+    opacity: 0.94;
+  }
+
+  .btn-primary:active,
+  .btn-primary.running {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 var(--mode-dark);
+  }
+
+  .btn-secondary {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+  }
+
+  .btn-secondary:hover {
+    color: var(--mode);
+    border-color: var(--mode-border);
+    background: var(--mode-tint);
+  }
+
+  .btn-secondary svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .btn-secondary.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Status / counter footer */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
+    padding: 2px 4px;
+  }
+
+  .count-btn {
+    border: 0;
+    background: var(--surface-subtle);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  .count-btn:hover {
+    background: var(--mode-tint-strong);
+    color: var(--mode);
+  }
+
+  .status-dot {
+    opacity: 0.5;
+  }
+
+  .status-text {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .hint {
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+    opacity: 0.8;
+  }
+
+  /* Settings panel */
+  .settings-panel {
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    box-shadow: var(--shadow);
+    padding: 14px;
+  }
+
+  .settings-panel.open {
+    display: flex;
+  }
+
+  .settings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .settings-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  .close-btn {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 16px;
+    line-height: 1;
+  }
+
+  .close-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .section-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .duration-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .field label {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .field input[type="number"] {
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+  }
+
+  .field input[type="number"]:focus {
+    border-color: var(--mode);
+  }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .setting-row label {
+    font-size: 12.5px;
+    color: var(--text);
+  }
+
+  .setting-row input[type="number"] {
+    width: 68px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    outline: none;
+  }
+
+  .setting-row input[type="number"]:focus {
+    border-color: var(--mode);
+  }
+
+  .chime-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn-mini {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 3px 9px;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .btn-mini:hover {
+    border-color: var(--mode);
+    color: var(--mode);
+  }
+
+  /* Toggle switch */
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 36px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .slider {
+    position: absolute;
+    inset: 0;
+    background: var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.18s ease;
+  }
+
+  .slider::before {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    left: 3px;
+    top: 3px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.18s ease;
+  }
+
+  .switch input:checked + .slider {
+    background: var(--mode);
+  }
+
+  .switch input:checked + .slider::before {
+    transform: translateX(16px);
+  }
+
+  .settings-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .btn-save {
+    border: 0;
+    border-radius: 8px;
+    padding: 7px 16px;
+    background: var(--mode);
+    color: #ffffff;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .btn-save:hover {
+    opacity: 0.92;
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="topbar">
+    <div class="mode-pills" role="tablist" aria-label="Timer mode">
+      <button class="mode-btn" type="button" role="tab" data-mode="pomodoro" aria-selected="true">Pomodoro</button>
+      <button class="mode-btn" type="button" role="tab" data-mode="short" aria-selected="false">Short Break</button>
+      <button class="mode-btn" type="button" role="tab" data-mode="long" aria-selected="false">Long Break</button>
+    </div>
+    <button id="settingsToggle" class="icon-btn" type="button" aria-label="Settings" aria-expanded="false" title="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
+  </header>
+
+  <section class="timer-card" aria-label="Countdown timer">
+    <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+    <div id="clock" class="clock" aria-live="off">25:00</div>
+    <div class="controls">
+      <button id="resetBtn" class="btn-secondary hidden" type="button" title="Reset timer (R)" aria-label="Reset timer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+          <path d="M3 3v5h5"/>
+        </svg>
+      </button>
+      <button id="startPauseBtn" class="btn-primary" type="button">START</button>
+      <button id="skipBtn" class="btn-secondary" type="button" title="Skip to next phase" aria-label="Skip to next phase">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="5 4 15 12 5 20 5 4"/>
+          <line x1="19" y1="5" x2="19" y2="19"/>
+        </svg>
+      </button>
+    </div>
+  </section>
+
+  <div class="status-bar">
+    <button id="countBtn" class="count-btn" type="button" title="0 completed today · Click to reset">#1</button>
+    <span class="status-dot" aria-hidden="true">·</span>
+    <span id="statusText" class="status-text">Time to focus!</span>
+  </div>
+
+  <section id="settingsPanel" class="settings-panel" aria-label="Timer settings">
+    <div class="settings-header">
+      <span class="settings-title">Timer Settings</span>
+      <button id="settingsClose" class="close-btn" type="button" aria-label="Close settings">&times;</button>
+    </div>
+
+    <div>
+      <div class="section-label">Time (minutes)</div>
+      <div class="duration-grid">
+        <div class="field">
+          <label for="inPomodoro">Pomodoro</label>
+          <input id="inPomodoro" type="number" min="1" max="180" step="1" value="25">
+        </div>
+        <div class="field">
+          <label for="inShort">Short Break</label>
+          <input id="inShort" type="number" min="1" max="60" step="1" value="5">
+        </div>
+        <div class="field">
+          <label for="inLong">Long Break</label>
+          <input id="inLong" type="number" min="1" max="90" step="1" value="15">
+        </div>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <label for="inInterval">Long Break interval</label>
+      <input id="inInterval" type="number" min="1" max="12" step="1" value="4">
+    </div>
+
+    <div class="setting-row">
+      <label for="inAutoBreaks">Auto-start Breaks</label>
+      <label class="switch">
+        <input id="inAutoBreaks" type="checkbox">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-row">
+      <label for="inAutoPomodoros">Auto-start Pomodoros</label>
+      <label class="switch">
+        <input id="inAutoPomodoros" type="checkbox">
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <div class="setting-row">
+      <label for="inChime">Completion chime</label>
+      <div class="chime-controls">
+        <button id="testChimeBtn" class="btn-mini" type="button">Test</button>
+        <label class="switch">
+          <input id="inChime" type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="settings-footer">
+      <button id="saveSettingsBtn" class="btn-save" type="button">Save</button>
+    </div>
+  </section>
+
+  <div class="hint">Space to start/pause · R to reset</div>
+</main>
+
+<script>
+(() => {
+  // --- Vicuna panel bridge (postMessage, vicuna: 1) ---
+  let seq = 0;
+  const pending = new Map();
+
+  function request(method, params) {
+    return new Promise((resolve, reject) => {
+      if (!parent || parent === window) {
+        reject(new Error("No Vicuna host"));
+        return;
+      }
+      const id = ++seq;
+      pending.set(id, { resolve, reject });
+      parent.postMessage({ vicuna: 1, id, method, params }, "*");
+    });
+  }
+
+  const handlers = { theme: [] };
+  addEventListener("message", (e) => {
+    if (e.source !== parent) return;
+    const d = e.data;
+    if (!d || d.vicuna !== 1) return;
+    if (d.event) {
+      // Intentionally ignore "context" events so the timer is global, never workspace-bound.
+      if (handlers[d.event]) {
+        handlers[d.event].forEach((h) => h(d.data));
+      }
+      return;
+    }
+    const p = pending.get(d.id);
+    if (!p) return;
+    pending.delete(d.id);
+    if (d.error) p.reject(new Error(d.error));
+    else p.resolve(d.result);
+  });
+
+  // --- Theme ---
+  function applyTheme(t) {
+    if (!t || typeof t !== "object") return;
+    const r = document.documentElement.style;
+    const v = t.vars || {};
+    for (const k of ["--bg", "--text", "--muted", "--border", "--accent", "--accent-fg", "--card"]) {
+      if (v[k]) r.setProperty(k, v[k]);
+    }
+    if (v["--font-family"]) r.setProperty("--font", v["--font-family"]);
+    const base = t.base === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = base;
+    r.colorScheme = base;
+  }
+
+  // --- Defaults & pure helpers ---
+  const DEFAULT_SETTINGS = {
+    pomodoroMin: 25,
+    shortBreakMin: 5,
+    longBreakMin: 15,
+    longBreakInterval: 4,
+    autoStartBreaks: false,
+    autoStartPomodoros: false,
+    chimeEnabled: true,
+  };
+
+  function clampInt(val, min, max, fallback) {
+    const n = Math.round(Number(val));
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function sanitizeSettings(raw) {
+    const s = raw && typeof raw === "object" ? raw : {};
+    return {
+      pomodoroMin: clampInt(s.pomodoroMin, 1, 180, DEFAULT_SETTINGS.pomodoroMin),
+      shortBreakMin: clampInt(s.shortBreakMin, 1, 60, DEFAULT_SETTINGS.shortBreakMin),
+      longBreakMin: clampInt(s.longBreakMin, 1, 90, DEFAULT_SETTINGS.longBreakMin),
+      longBreakInterval: clampInt(s.longBreakInterval, 1, 12, DEFAULT_SETTINGS.longBreakInterval),
+      autoStartBreaks: Boolean(s.autoStartBreaks),
+      autoStartPomodoros: Boolean(s.autoStartPomodoros),
+      chimeEnabled: s.chimeEnabled === undefined ? DEFAULT_SETTINGS.chimeEnabled : Boolean(s.chimeEnabled),
+    };
+  }
+
+  function getTodayKey(nowMs = Date.now()) {
+    const d = new Date(nowMs);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function durationSecFor(mode, cfg) {
+    if (mode === "short") return cfg.shortBreakMin * 60;
+    if (mode === "long") return cfg.longBreakMin * 60;
+    return cfg.pomodoroMin * 60;
+  }
+
+  function formatTime(totalSec) {
+    const clamped = Math.max(0, Math.floor(totalSec));
+    const mins = Math.floor(clamped / 60);
+    const secs = clamped % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function computeRemaining(endAt, nowMs = Date.now()) {
+    return Math.max(0, Math.ceil((endAt - nowMs) / 1000));
+  }
+
+  function computeTabTitle(st, cfg) {
+    const fullSec = durationSecFor(st.mode, cfg);
+    if (!st.running && st.remainingSec >= fullSec) {
+      return "Pomodoro";
+    }
+    const label = st.mode === "pomodoro" ? "Time to focus!" : "Time for a break!";
+    return `${formatTime(st.remainingSec)} - ${label}`;
+  }
+
+  function nextModeAfter(mode, completedCount, cfg, natural = true) {
+    if (mode === "pomodoro") {
+      return natural && completedCount > 0 && completedCount % cfg.longBreakInterval === 0 ? "long" : "short";
+    }
+    return "pomodoro";
+  }
+
+  // --- Web Audio gentle bell chime ---
+  let audioCtx = null;
+  function playChime() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+
+      const now = audioCtx.currentTime;
+      const notes = [
+        { freq: 659.25, start: 0, dur: 0.7, gain: 0.16 },     // E5
+        { freq: 1318.5, start: 0, dur: 0.45, gain: 0.045 },  // E6 harmonic
+        { freq: 880.0, start: 0.24, dur: 0.95, gain: 0.16 }, // A5
+        { freq: 1760.0, start: 0.24, dur: 0.55, gain: 0.04 },// A6 harmonic
+      ];
+
+      for (const n of notes) {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(n.freq, now + n.start);
+        g.gain.setValueAtTime(0.0001, now + n.start);
+        g.gain.linearRampToValueAtTime(n.gain, now + n.start + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(now + n.start);
+        osc.stop(now + n.start + n.dur + 0.02);
+      }
+    } catch {
+      // Audio may be unavailable in headless/restricted environments.
+    }
+  }
+
+  // --- App state ---
+  let settings = sanitizeSettings(DEFAULT_SETTINGS);
+  let state = {
+    mode: "pomodoro",
+    running: false,
+    endAt: null,
+    remainingSec: durationSecFor("pomodoro", settings),
+    completedCount: 0,
+    dateKey: getTodayKey(),
+  };
+
+  let tickHandle = null;
+  let lastSentTitle = null;
+
+  // --- DOM refs ---
+  const modeButtons = Array.from(document.querySelectorAll(".mode-btn"));
+  const clockEl = document.getElementById("clock");
+  const progressFillEl = document.getElementById("progressFill");
+  const startPauseBtn = document.getElementById("startPauseBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const skipBtn = document.getElementById("skipBtn");
+  const countBtn = document.getElementById("countBtn");
+  const statusTextEl = document.getElementById("statusText");
+  const settingsToggle = document.getElementById("settingsToggle");
+  const settingsPanel = document.getElementById("settingsPanel");
+  const settingsClose = document.getElementById("settingsClose");
+  const saveSettingsBtn = document.getElementById("saveSettingsBtn");
+  const testChimeBtn = document.getElementById("testChimeBtn");
+
+  const inPomodoro = document.getElementById("inPomodoro");
+  const inShort = document.getElementById("inShort");
+  const inLong = document.getElementById("inLong");
+  const inInterval = document.getElementById("inInterval");
+  const inAutoBreaks = document.getElementById("inAutoBreaks");
+  const inAutoPomodoros = document.getElementById("inAutoPomodoros");
+  const inChime = document.getElementById("inChime");
+
+  // --- Persistence (global keys, not workspace-bound) ---
+  function persistState() {
+    request("storage.set", { key: "state", value: state }).catch(() => {});
+  }
+
+  function persistSettings() {
+    request("storage.set", { key: "settings", value: settings }).catch(() => {});
+  }
+
+  function syncTitle() {
+    const title = computeTabTitle(state, settings);
+    if (title === lastSentTitle) return;
+    lastSentTitle = title;
+    document.title = title;
+    request("setTitle", { title }).catch(() => {});
+  }
+
+  function render() {
+    document.documentElement.dataset.mode = state.mode;
+    for (const btn of modeButtons) {
+      btn.setAttribute("aria-selected", btn.dataset.mode === state.mode ? "true" : "false");
+    }
+
+    const fullSec = durationSecFor(state.mode, settings);
+    clockEl.textContent = formatTime(state.remainingSec);
+
+    const pct = fullSec > 0 ? Math.min(100, Math.max(0, ((fullSec - state.remainingSec) / fullSec) * 100)) : 0;
+    progressFillEl.style.width = `${pct}%`;
+
+    startPauseBtn.textContent = state.running ? "PAUSE" : "START";
+    startPauseBtn.classList.toggle("running", state.running);
+
+    const isAtFull = !state.running && state.remainingSec >= fullSec;
+    resetBtn.classList.toggle("hidden", isAtFull);
+
+    const displayNum = state.mode === "pomodoro"
+      ? state.completedCount + 1
+      : Math.max(1, state.completedCount);
+    countBtn.textContent = `#${displayNum}`;
+    countBtn.title = `${state.completedCount} completed today · Click to reset`;
+    statusTextEl.textContent = state.mode === "pomodoro" ? "Time to focus!" : "Time for a break!";
+
+    syncTitle();
+  }
+
+  function stopTicker() {
+    if (tickHandle !== null) {
+      clearInterval(tickHandle);
+      tickHandle = null;
+    }
+  }
+
+  function startTicker() {
+    stopTicker();
+    tickHandle = setInterval(tick, 250);
+  }
+
+  function ensureToday() {
+    const today = getTodayKey();
+    if (state.dateKey !== today) {
+      state.dateKey = today;
+      state.completedCount = 0;
+    }
+  }
+
+  function startTimer() {
+    if (state.running) return;
+    ensureToday();
+    if (state.remainingSec <= 0) {
+      state.remainingSec = durationSecFor(state.mode, settings);
+    }
+    state.running = true;
+    state.endAt = Date.now() + state.remainingSec * 1000;
+    startTicker();
+    persistState();
+    render();
+  }
+
+  function pauseTimer() {
+    if (!state.running) return;
+    state.remainingSec = state.endAt ? computeRemaining(state.endAt) : state.remainingSec;
+    state.running = false;
+    state.endAt = null;
+    stopTicker();
+    persistState();
+    render();
+  }
+
+  function toggleStartPause() {
+    if (state.running) pauseTimer();
+    else startTimer();
+  }
+
+  function resetTimer() {
+    stopTicker();
+    state.running = false;
+    state.endAt = null;
+    state.remainingSec = durationSecFor(state.mode, settings);
+    persistState();
+    render();
+  }
+
+  function switchMode(mode) {
+    if (mode !== "pomodoro" && mode !== "short" && mode !== "long") return;
+    if (state.mode === mode) return;
+    stopTicker();
+    state.mode = mode;
+    state.running = false;
+    state.endAt = null;
+    state.remainingSec = durationSecFor(mode, settings);
+    persistState();
+    render();
+  }
+
+  function finishPhase({ natural, allowChime }) {
+    stopTicker();
+    ensureToday();
+    const prevMode = state.mode;
+    if (natural && prevMode === "pomodoro") {
+      state.completedCount += 1;
+    }
+    if (natural && allowChime && settings.chimeEnabled) {
+      playChime();
+    }
+
+    const next = nextModeAfter(prevMode, state.completedCount, settings, natural);
+    state.mode = next;
+    state.remainingSec = durationSecFor(next, settings);
+    state.running = false;
+    state.endAt = null;
+
+    const shouldAutoStart = natural && (
+      (next === "pomodoro" && settings.autoStartPomodoros) ||
+      (next !== "pomodoro" && settings.autoStartBreaks)
+    );
+
+    if (shouldAutoStart) {
+      state.running = true;
+      state.endAt = Date.now() + state.remainingSec * 1000;
+      startTicker();
+    }
+
+    persistState();
+    render();
+  }
+
+  function tick() {
+    if (!state.running || !state.endAt) {
+      stopTicker();
+      return;
+    }
+    const rem = computeRemaining(state.endAt);
+    if (rem !== state.remainingSec) {
+      state.remainingSec = rem;
+      render();
+    }
+    if (rem <= 0) {
+      finishPhase({ natural: true, allowChime: true });
+    }
+  }
+
+  // --- Settings UI ---
+  function populateSettingsForm() {
+    inPomodoro.value = String(settings.pomodoroMin);
+    inShort.value = String(settings.shortBreakMin);
+    inLong.value = String(settings.longBreakMin);
+    inInterval.value = String(settings.longBreakInterval);
+    inAutoBreaks.checked = settings.autoStartBreaks;
+    inAutoPomodoros.checked = settings.autoStartPomodoros;
+    inChime.checked = settings.chimeEnabled;
+  }
+
+  function setSettingsOpen(open) {
+    if (open) populateSettingsForm();
+    settingsPanel.classList.toggle("open", open);
+    settingsToggle.classList.toggle("active", open);
+    settingsToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function saveSettingsFromForm() {
+    const prevDuration = durationSecFor(state.mode, settings);
+    settings = sanitizeSettings({
+      pomodoroMin: inPomodoro.value,
+      shortBreakMin: inShort.value,
+      longBreakMin: inLong.value,
+      longBreakInterval: inInterval.value,
+      autoStartBreaks: inAutoBreaks.checked,
+      autoStartPomodoros: inAutoPomodoros.checked,
+      chimeEnabled: inChime.checked,
+    });
+    populateSettingsForm();
+    persistSettings();
+
+    const nextDuration = durationSecFor(state.mode, settings);
+    if (!state.running && nextDuration !== prevDuration) {
+      state.remainingSec = nextDuration;
+      persistState();
+    }
+
+    setSettingsOpen(false);
+    render();
+  }
+
+  // --- Event listeners ---
+  for (const btn of modeButtons) {
+    btn.addEventListener("click", () => switchMode(btn.dataset.mode));
+  }
+  startPauseBtn.addEventListener("click", toggleStartPause);
+  resetBtn.addEventListener("click", resetTimer);
+  skipBtn.addEventListener("click", () => finishPhase({ natural: false, allowChime: false }));
+  countBtn.addEventListener("click", () => {
+    if (state.completedCount === 0) return;
+    state.completedCount = 0;
+    state.dateKey = getTodayKey();
+    persistState();
+    render();
+  });
+
+  settingsToggle.addEventListener("click", () => {
+    setSettingsOpen(!settingsPanel.classList.contains("open"));
+  });
+  settingsClose.addEventListener("click", () => setSettingsOpen(false));
+  saveSettingsBtn.addEventListener("click", saveSettingsFromForm);
+  testChimeBtn.addEventListener("click", playChime);
+
+  document.addEventListener("keydown", (e) => {
+    const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
+    const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+
+    if (e.key === "Escape") {
+      if (settingsPanel.classList.contains("open")) {
+        e.preventDefault();
+        setSettingsOpen(false);
+      }
+      return;
+    }
+
+    if (inField || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (settingsPanel.classList.contains("open")) return;
+
+    if (e.code === "Space" || e.key === " ") {
+      e.preventDefault();
+      toggleStartPause();
+    } else if (e.key === "r" || e.key === "R") {
+      e.preventDefault();
+      resetTimer();
+    }
+  });
+
+  // --- Restore persisted settings & state ---
+  async function init() {
+    handlers.theme.push(applyTheme);
+    request("getTheme").then(applyTheme).catch(() => {});
+
+    let savedSettings = null;
+    let savedState = null;
+    try {
+      [savedSettings, savedState] = await Promise.all([
+        request("storage.get", { key: "settings" }).catch(() => null),
+        request("storage.get", { key: "state" }).catch(() => null),
+      ]);
+    } catch {
+      // Keep defaults if storage is unavailable.
+    }
+
+    if (savedSettings && typeof savedSettings === "object") {
+      settings = sanitizeSettings(savedSettings);
+    }
+
+    const today = getTodayKey();
+    if (savedState && typeof savedState === "object") {
+      const mode = savedState.mode === "short" || savedState.mode === "long" ? savedState.mode : "pomodoro";
+      const fullSec = durationSecFor(mode, settings);
+      const sameDay = savedState.dateKey === today;
+      const completedCount = sameDay && Number.isFinite(Number(savedState.completedCount))
+        ? Math.max(0, Math.floor(Number(savedState.completedCount)))
+        : 0;
+      const running = Boolean(savedState.running);
+      const endAt = Number.isFinite(Number(savedState.endAt)) ? Number(savedState.endAt) : null;
+      const rawRem = Number.isFinite(Number(savedState.remainingSec))
+        ? Math.max(0, Math.floor(Number(savedState.remainingSec)))
+        : fullSec;
+
+      state = {
+        mode,
+        running,
+        endAt,
+        remainingSec: Math.min(rawRem, fullSec),
+        completedCount,
+        dateKey: today,
+      };
+
+      if (state.running && state.endAt) {
+        const now = Date.now();
+        if (state.endAt > now) {
+          state.remainingSec = computeRemaining(state.endAt, now);
+          startTicker();
+        } else {
+          // Timer expired while panel was closed: finish cleanly without auto-looping.
+          if (state.mode === "pomodoro") {
+            state.completedCount += 1;
+          }
+          const next = nextModeAfter(state.mode, state.completedCount, settings);
+          state.mode = next;
+          state.running = false;
+          state.endAt = null;
+          state.remainingSec = durationSecFor(next, settings);
+          persistState();
+        }
+      } else {
+        state.running = false;
+        state.endAt = null;
+      }
+    } else {
+      state.remainingSec = durationSecFor("pomodoro", settings);
+      state.dateKey = today;
+    }
+
+    populateSettingsForm();
+    render();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

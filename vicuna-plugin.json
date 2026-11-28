@@ -1,0 +1,15 @@
+{
+  "id": "pomodoro",
+  "name": "Pomodoro Timer",
+  "version": "0.1.0",
+  "description": "A Pomofocus-style Pomodoro timer in the side bar with customizable durations, persistent settings, gentle completion chime, and live countdown in the tab title.",
+  "icon": "pomodoro.svg",
+  "panels": [
+    {
+      "id": "timer",
+      "title": "Pomodoro",
+      "icon": "pomodoro.svg",
+      "entry": "pomodoro.html"
+    }
+  ]
+}
