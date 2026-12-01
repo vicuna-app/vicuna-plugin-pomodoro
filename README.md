@@ -4,7 +4,7 @@ A Pomofocus-style Pomodoro timer panel for Vicuna's sidebar with customizable du
 
 ## Install
 
-1. Open Vicuna **Settings → Plugins → Explore** and install **Pomodoro Timer**, or paste `anslwy/vicuna-plugin-pomodoro` into the custom plugin source box.
+1. Open Vicuna **Settings → Plugins → Explore** and install **Pomodoro Timer**, or paste `vicuna-app/vicuna-plugin-pomodoro` into the custom plugin source box.
 2. Open the **Pomodoro** tab in the sidebar.
 
 ## Features
