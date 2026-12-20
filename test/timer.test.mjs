@@ -21,7 +21,7 @@ test("vicuna-plugin.json is valid and references existing files", () => {
   const manifest = JSON.parse(read("vicuna-plugin.json"));
   assert.equal(manifest.id, "pomodoro");
   assert.equal(manifest.name, "Pomodoro Timer");
-  assert.equal(manifest.version, "0.1.0");
+  assert.equal(manifest.version, "0.2.0");
   assert.ok(typeof manifest.description === "string" && manifest.description.length > 0);
   assert.equal(manifest.icon, "pomodoro.svg");
   assert.ok(Array.isArray(manifest.panels) && manifest.panels.length === 1);
@@ -122,6 +122,7 @@ function createHarness({ initialStorage = {}, nowMs = Date.UTC(2026, 10, 28, 12,
     makeEl("", "BUTTON", { dataset: { mode: "pomodoro" } }),
     makeEl("", "BUTTON", { dataset: { mode: "short" } }),
     makeEl("", "BUTTON", { dataset: { mode: "long" } }),
+    makeEl("", "BUTTON", { dataset: { mode: "countup" } }),
   ];
 
   const byId = {
@@ -390,4 +391,34 @@ test("restores a running timer across reload without drift and finishes expired 
   assert.equal(h2.docEl.dataset.mode, "short");
   assert.equal(h2.byId.startPauseBtn.textContent, "START");
   assert.equal(h2.storage.get("state").completedCount, 1);
+});
+
+test("Countup preserves fractional seconds, resumes after reload and never completes a phase", async () => {
+  const h = createHarness();
+  await h.flush();
+  h.modeBtns[3].click();
+  assert.equal(h.byId.clock.textContent, "00:00");
+  h.byId.startPauseBtn.click();
+  h.advanceMs(1750);
+  h.byId.startPauseBtn.click();
+  h.advanceMs(5000);
+  assert.equal(h.byId.clock.textContent, "00:01");
+  h.byId.startPauseBtn.click();
+  h.advanceMs(250);
+  assert.equal(h.titleHistory.at(-1), "00:02 - Countup");
+  await h.flush();
+  const restored = createHarness({
+    initialStorage: Object.fromEntries(h.storage),
+    nowMs: h.getNow() + 3600000,
+  });
+  await restored.flush();
+  assert.equal(restored.byId.clock.textContent, "60:02");
+  restored.advanceMs(1000);
+  assert.equal(restored.byId.clock.textContent, "60:03");
+  restored.byId.resetBtn.click();
+  restored.advanceMs(5000);
+  assert.equal(restored.byId.clock.textContent, "00:00");
+  restored.modeBtns[0].click();
+  assert.equal(restored.byId.clock.textContent, "25:00");
+  assert.equal(restored.byId.countBtn.textContent, "#1");
 });
