@@ -1,8 +1,8 @@
 {
   "id": "pomodoro",
   "name": "Pomodoro Timer",
-  "version": "0.2.1",
-  "description": "A sidebar Pomodoro timer and stopwatch with customizable countdowns, persistent settings, a gentle completion chime, and live time in the tab title.",
+  "version": "0.3.0",
+  "description": "Pomodoro countdowns and stopwatch with live sidebar updates and optional MCP controls for Work sessions.",
   "icon": "pomodoro.svg",
   "panels": [
     {
@@ -10,6 +10,21 @@
       "title": "Pomodoro",
       "icon": "pomodoro.svg",
       "entry": "pomodoro.html"
+    }
+  ],
+  "mcpServers": [
+    {
+      "id": "timer",
+      "label": "Pomodoro Timer",
+      "description": "Read and control the shared Pomodoro timer, stopwatch and settings.",
+      "type": "stdio",
+      "binaries": {
+        "linux-x86_64": "pomodoro-linux-x86_64",
+        "linux-aarch64": "pomodoro-linux-aarch64",
+        "macos-x86_64": "pomodoro-macos-x86_64",
+        "macos-aarch64": "pomodoro-macos-aarch64",
+        "windows-x86_64": "pomodoro-windows-x86_64.exe"
+      }
     }
   ]
 }

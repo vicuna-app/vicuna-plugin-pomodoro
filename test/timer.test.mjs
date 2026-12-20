@@ -1,3 +1,4 @@
+import os from "node:os";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -21,7 +22,7 @@ test("vicuna-plugin.json is valid and references existing files", () => {
   const manifest = JSON.parse(read("vicuna-plugin.json"));
   assert.equal(manifest.id, "pomodoro");
   assert.equal(manifest.name, "Pomodoro Timer");
-  assert.equal(manifest.version, "0.2.1");
+  assert.equal(manifest.version, "0.3.0");
   assert.ok(typeof manifest.description === "string" && manifest.description.length > 0);
   assert.equal(manifest.icon, "pomodoro.svg");
   assert.ok(Array.isArray(manifest.panels) && manifest.panels.length === 1);
@@ -421,4 +422,77 @@ test("Stopwatch preserves fractional seconds, resumes after reload and never com
   restored.modeBtns[0].click();
   assert.equal(restored.byId.clock.textContent, "25:00");
   assert.equal(restored.byId.countBtn.textContent, "#1");
+});
+
+const platform = ({ darwin: "macos", win32: "windows" })[process.platform] ?? process.platform;
+const arch = ({ x64: "x86_64", arm64: "aarch64" })[process.arch];
+const asset = JSON.parse(read("vicuna-plugin.json")).mcpServers[0].binaries[platform + "-" + arch];
+test("live panel and stdio MCP share countdowns, settings and stopwatch controls", {
+  skip: !asset || !fs.existsSync(path.join(root, asset)) ? "Build the native MCP with ./build.sh first" : false,
+}, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pomodoro-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "bin"));
+  const exe = path.join(dir, "bin", asset);
+  fs.copyFileSync(path.join(root, asset), exe);
+  const data = path.join(dir, "data.json");
+  const h = createHarness({ nowMs: Date.now() });
+  await h.flush();
+  function rpc(method, params) {
+    const input = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) + "\n";
+    return JSON.parse(execFileSync(exe, [], { input, encoding: "utf8" })).result;
+  }
+  assert.equal(rpc("initialize", {}).serverInfo.name, "pomodoro-timer");
+  assert.equal(rpc("tools/list", {}).tools.length, 4);
+  async function call(name, args = {}, invalid = false) {
+    fs.writeFileSync(data, JSON.stringify(Object.fromEntries(h.storage)));
+    const reply = rpc("tools/call", { name, arguments: args });
+    assert.equal(reply.isError, invalid, reply.content[0].text);
+    if (invalid) return;
+    for (const [key, value] of Object.entries(JSON.parse(fs.readFileSync(data)))) h.storage.set(key, value);
+    h.advanceMs(Math.max(0, Date.now() - h.getNow()));
+    await h.flush();
+    return JSON.parse(reply.content[0].text);
+  }
+  h.byId.startPauseBtn.click();
+  assert.equal((await call("timer_status")).running, true);
+  await call("timer_set", { mode: "long_break", seconds: 4001, start: true });
+  assert.equal(h.docEl.dataset.mode, "long");
+  assert.equal(h.byId.clock.textContent, "66:41");
+  assert.equal(h.byId.startPauseBtn.textContent, "PAUSE");
+  await call("timer_control", { action: "pause" });
+  assert.equal(h.byId.startPauseBtn.textContent, "START");
+  await call("timer_control", { action: "reset" });
+  assert.equal(h.byId.clock.textContent, "15:00");
+  await call("timer_set", { mode: "short_break" });
+  assert.equal(h.byId.clock.textContent, "05:00");
+  await call("timer_control", { action: "skip" });
+  await call("timer_settings", { pomodoroMin: 40, chimeEnabled: false });
+  assert.equal(h.byId.clock.textContent, "40:00");
+  assert.equal(h.byId.inChime.checked, false);
+  await call("timer_set", { mode: "stopwatch", start: true });
+  h.advanceMs(3200);
+  h.byId.startPauseBtn.click();
+  assert.ok((await call("timer_status")).elapsedSeconds >= 2);
+  await call("timer_control", { action: "skip" }, true);
+  await call("timer_settings", { longBreakInterval: 0 }, true);
+  await call("timer_set", { mode: "stopwatch", seconds: 5 }, true);
+  await call("timer_set", { mode: "pomodoro", seconds: 20 });
+  assert.equal(h.byId.clock.textContent, "00:20");
+  h.byId.resetBtn.click();
+  assert.equal((await call("timer_status")).remainingSeconds, 2400);
+});
+
+test("an expiring panel countdown cannot overwrite an incoming MCP timer", async () => {
+  const h = createHarness();
+  await h.flush();
+  h.byId.startPauseBtn.click();
+  h.storage.set("state", {
+    mode: "long", remainingSec: 90, durationSec: 90, running: false, revision: "mcp-2",
+  });
+  h.advanceMs(1500000);
+  await h.flush();
+  assert.equal(h.docEl.dataset.mode, "long");
+  assert.equal(h.byId.clock.textContent, "01:30");
+  assert.equal(h.storage.get("state").revision, "mcp-2");
 });

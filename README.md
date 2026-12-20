@@ -23,3 +23,24 @@ A Pomofocus-style Pomodoro timer panel for Vicuna's sidebar with customizable du
 | `Space` | Start / Pause timer |
 | `R` | Reset current timer |
 | `Escape` | Close Settings drawer |
+
+## Work mode and MCP
+
+Approve the bundled server in Vicuna's plugin settings, then enable **pomodoro-timer** in the Work session's MCP menu. The panel works without MCP consent. No API key, extra runtime, or listening port is required.
+
+All enabled sessions control the same timer. An open panel checks for changes once a second. You can close the panel and still use the tools. Elapsed time and countdown deadlines use wall-clock timestamps. Chimes and automatic starts require an open panel. When a closed timer expires, the next phase waits for you to start it.
+
+| Tool | What it does |
+| --- | --- |
+| `timer_status` | Read the mode, running state, remaining or elapsed seconds, today's completed count, and settings. |
+| `timer_set` | Select `pomodoro`, `short_break`, `long_break`, or `stopwatch`. Add `start: true` to start immediately. Optional `seconds` overrides one countdown for 1–10,800 seconds. |
+| `timer_control` | Use `start` to start or resume, `pause`, `reset`, `skip`, or `reset_count`. Reset restores the configured duration or zeroes the stopwatch. Skip moves to the next phase without credit. |
+| `timer_settings` | Update focus and break lengths, long break interval, auto-start options, or chime preference. |
+
+Try asking “Start a 12-minute focus timer”, “How much time is left?”, or “Switch to Stopwatch and start it”.
+
+## Build and test
+
+Run `./build.sh` with Go 1.24 or newer to build all five platform assets, or pass a single platform such as `./build.sh linux-x86_64`. Then run `node --test test/*.mjs` with Node 22 or newer. The integration test uses the native binary in a temporary plugin directory.
+
+For a local install, select the built plugin directory. For GitHub releases, attach all five binaries named in the manifest alongside `vicuna-plugin.json`, `pomodoro.html`, and `pomodoro.svg`.

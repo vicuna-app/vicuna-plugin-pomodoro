@@ -786,7 +786,7 @@
 
   function computeTabTitle(st, cfg) {
     if (st.mode === "countup") return formatTime(st.elapsedMs / 1000) + " - Stopwatch";
-    const fullSec = durationSecFor(st.mode, cfg);
+    const fullSec = st.durationSec || durationSecFor(st.mode, cfg);
     if (!st.running && st.remainingSec >= fullSec) {
       return "Pomodoro";
     }
@@ -874,7 +874,10 @@
   const inChime = document.getElementById("inChime");
 
   // --- Persistence (global keys, not workspace-bound) ---
+  let localWrites = 0;
   function persistState() {
+    localWrites++;
+    state.revision = "panel-" + Date.now() + "-" + Math.random();
     request("storage.set", { key: "state", value: state }).catch(() => {});
   }
 
@@ -896,7 +899,7 @@
       btn.setAttribute("aria-selected", btn.dataset.mode === state.mode ? "true" : "false");
     }
 
-    const fullSec = durationSecFor(state.mode, settings);
+    const fullSec = state.durationSec || durationSecFor(state.mode, settings);
     const countup = state.mode === "countup";
     clockEl.textContent = formatTime(countup ? state.elapsedMs / 1000 : state.remainingSec);
 
@@ -906,7 +909,7 @@
     startPauseBtn.textContent = state.running ? "PAUSE" : "START";
     startPauseBtn.classList.toggle("running", state.running);
 
-    const isAtFull = !state.running && (countup ? !state.elapsedMs : state.remainingSec >= fullSec);
+    const isAtFull = !state.running && !state.durationSec && (countup ? !state.elapsedMs : state.remainingSec >= fullSec);
     resetBtn.classList.toggle("hidden", isAtFull);
 
     const displayNum = state.mode === "pomodoro"
@@ -977,6 +980,7 @@
   }
 
   function resetTimer() {
+    delete state.durationSec;
     state.elapsedMs = 0;
     state.startedAt = null;
     stopTicker();
@@ -1006,6 +1010,7 @@
     }
 
     const next = nextModeAfter(prevMode, state.completedCount, settings, natural);
+    delete state.durationSec;
     state.mode = next;
     state.remainingSec = durationSecFor(next, settings);
     state.running = false;
@@ -1045,7 +1050,8 @@
       render();
     }
     if (rem <= 0) {
-      finishPhase({ natural: true, allowChime: true });
+      // A replacement timer may have arrived since the last poll.
+      syncFromStorage();
     }
   }
 
@@ -1080,9 +1086,11 @@
     });
     populateSettingsForm();
     persistSettings();
+    localWrites++;
 
     const nextDuration = durationSecFor(state.mode, settings);
     if (!state.running && nextDuration !== prevDuration) {
+      delete state.durationSec;
       state.remainingSec = nextDuration;
       persistState();
     }
@@ -1153,6 +1161,35 @@
       // Keep defaults if storage is unavailable.
     }
 
+    restore(savedSettings, savedState);
+    setInterval(syncFromStorage, 1000);
+  }
+
+  // One cheap read per poll. Only reload settings when another writer acted.
+  // Ignore stale reads that overlapped a local button click or phase change.
+  let syncing = false;
+  async function syncFromStorage() {
+    if (syncing) return;
+    syncing = true;
+    const before = localWrites;
+    try {
+      const saved = await request("storage.get", { key: "state" });
+      if (!saved?.revision || saved.revision === state.revision || before !== localWrites) return;
+      const cfg = await request("storage.get", { key: "settings" });
+      if (before === localWrites) restore(cfg, saved, true);
+    } catch {
+      // A transient host failure should leave the live timer alone.
+    } finally {
+      syncing = false;
+      if (before === localWrites && state.running && state.endAt && state.endAt <= Date.now()) {
+        finishPhase({ natural: true, allowChime: true });
+      }
+    }
+  }
+
+  function restore(savedSettings, savedState, live = false) {
+    stopTicker();
+    const previousSettings = JSON.stringify(settings);
     if (savedSettings && typeof savedSettings === "object") {
       settings = sanitizeSettings(savedSettings);
     }
@@ -1160,7 +1197,9 @@
     const today = getTodayKey();
     if (savedState && typeof savedState === "object") {
       const mode = ["short", "long", "countup"].includes(savedState.mode) ? savedState.mode : "pomodoro";
-      const fullSec = durationSecFor(mode, settings);
+      const durationSec = mode !== "countup" && Number.isInteger(savedState.durationSec)
+        && savedState.durationSec > 0 && savedState.durationSec <= 10800 ? savedState.durationSec : 0;
+      const fullSec = durationSec || durationSecFor(mode, settings);
       const sameDay = savedState.dateKey === today;
       const completedCount = sameDay && Number.isFinite(Number(savedState.completedCount))
         ? Math.max(0, Math.floor(Number(savedState.completedCount)))
@@ -1175,6 +1214,8 @@
         mode,
         running,
         endAt,
+        revision: savedState.revision,
+        durationSec,
         remainingSec: Math.min(rawRem, fullSec),
         completedCount,
         dateKey: today,
@@ -1193,11 +1234,16 @@
           state.remainingSec = computeRemaining(state.endAt, now);
           startTicker();
         } else {
+          if (live) {
+            finishPhase({ natural: true, allowChime: true });
+            return;
+          }
           // Timer expired while panel was closed: finish cleanly without auto-looping.
           if (state.mode === "pomodoro") {
             state.completedCount += 1;
           }
           const next = nextModeAfter(state.mode, state.completedCount, settings);
+          delete state.durationSec;
           state.mode = next;
           state.running = false;
           state.endAt = null;
@@ -1213,7 +1259,9 @@
       state.dateKey = today;
     }
 
-    populateSettingsForm();
+    if (!settingsPanel.classList.contains("open") || previousSettings !== JSON.stringify(settings)) {
+      populateSettingsForm();
+    }
     render();
   }
 
