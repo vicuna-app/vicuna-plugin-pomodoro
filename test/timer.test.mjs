@@ -21,7 +21,7 @@ test("vicuna-plugin.json is valid and references existing files", () => {
   const manifest = JSON.parse(read("vicuna-plugin.json"));
   assert.equal(manifest.id, "pomodoro");
   assert.equal(manifest.name, "Pomodoro Timer");
-  assert.equal(manifest.version, "0.2.0");
+  assert.equal(manifest.version, "0.2.1");
   assert.ok(typeof manifest.description === "string" && manifest.description.length > 0);
   assert.equal(manifest.icon, "pomodoro.svg");
   assert.ok(Array.isArray(manifest.panels) && manifest.panels.length === 1);
@@ -393,7 +393,7 @@ test("restores a running timer across reload without drift and finishes expired 
   assert.equal(h2.storage.get("state").completedCount, 1);
 });
 
-test("Countup preserves fractional seconds, resumes after reload and never completes a phase", async () => {
+test("Stopwatch preserves fractional seconds, resumes after reload and never completes a phase", async () => {
   const h = createHarness();
   await h.flush();
   h.modeBtns[3].click();
@@ -405,7 +405,7 @@ test("Countup preserves fractional seconds, resumes after reload and never compl
   assert.equal(h.byId.clock.textContent, "00:01");
   h.byId.startPauseBtn.click();
   h.advanceMs(250);
-  assert.equal(h.titleHistory.at(-1), "00:02 - Countup");
+  assert.equal(h.titleHistory.at(-1), "00:02 - Stopwatch");
   await h.flush();
   const restored = createHarness({
     initialStorage: Object.fromEntries(h.storage),

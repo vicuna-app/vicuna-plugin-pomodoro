@@ -577,7 +577,7 @@
       <button class="mode-btn" type="button" role="tab" data-mode="pomodoro" aria-selected="true">Pomodoro</button>
       <button class="mode-btn" type="button" role="tab" data-mode="short" aria-selected="false">Short Break</button>
       <button class="mode-btn" type="button" role="tab" data-mode="long" aria-selected="false">Long Break</button>
-      <button class="mode-btn" type="button" role="tab" data-mode="countup" aria-selected="false">Countup</button>
+      <button class="mode-btn" type="button" role="tab" data-mode="countup" aria-selected="false">Stopwatch</button>
     </div>
     <button id="settingsToggle" class="icon-btn" type="button" aria-label="Settings" aria-expanded="false" title="Settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -785,7 +785,7 @@
   }
 
   function computeTabTitle(st, cfg) {
-    if (st.mode === "countup") return formatTime(st.elapsedMs / 1000) + " - Countup";
+    if (st.mode === "countup") return formatTime(st.elapsedMs / 1000) + " - Stopwatch";
     const fullSec = durationSecFor(st.mode, cfg);
     if (!st.running && st.remainingSec >= fullSec) {
       return "Pomodoro";
