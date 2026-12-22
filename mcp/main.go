@@ -42,6 +42,7 @@ func tool(name, description string, props object, required ...string) object {
 }
 
 var tools = []object{
+	tool("timer_browser", "Start a private timer page via Tailscale Serve, or loopback only with local=true. Only on explicit request. Keep the returned control link private.", object{"local": boolean}),
 	tool("timer_status", "Read mode, running state, remaining or elapsed seconds, today's count and settings.", object{}),
 	tool("timer_set", "Reset to a mode. Optional one-off countdown in seconds. Starts paused unless start is true. Stopwatch starts at zero.", object{"mode": object{"type": "string", "enum": []string{"pomodoro", "short_break", "long_break", "stopwatch"}}, "seconds": integer(10800), "start": boolean}, "mode"),
 	tool("timer_control", "Start or resume, pause, reset to the configured duration, skip a countdown without credit, or clear today's count.", object{"action": object{"type": "string", "enum": []string{"start", "pause", "reset", "skip", "reset_count"}}}, "action"),
@@ -120,15 +121,17 @@ func call(path, name string, args object, now time.Time) (object, error) {
 		}
 	}
 	// Serialize independent Work sessions. Vicuna replaces the file atomically.
-	lock := path + ".mcp-lock"
-	if info, err := os.Stat(lock); err == nil && time.Since(info.ModTime()) > time.Minute {
-		// Recover an empty lock directory left by an interrupted server.
-		os.Remove(lock)
+	if name != "timer_status" {
+		lock := path + ".mcp-lock"
+		if info, err := os.Stat(lock); err == nil && time.Since(info.ModTime()) > time.Minute {
+			// Recover an empty lock directory left by an interrupted server.
+			os.Remove(lock)
+		}
+		if err := os.Mkdir(lock, 0700); err != nil {
+			return nil, errors.New("timer busy or unavailable, retry")
+		}
+		defer os.Remove(lock)
 	}
-	if err := os.Mkdir(lock, 0700); err != nil {
-		return nil, errors.New("timer busy or unavailable, retry")
-	}
-	defer os.Remove(lock)
 	raw, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
@@ -279,6 +282,7 @@ func main() {
 		return
 	}
 	path := filepath.Join(filepath.Dir(filepath.Dir(exe)), "data.json")
+	defer stopPages()
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(nil, 1024*1024)
 	out := json.NewEncoder(os.Stdout)
@@ -300,13 +304,21 @@ func main() {
 			default:
 				version = "2025-06-18"
 			}
-			response["result"] = object{"protocolVersion": version, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": "pomodoro-timer", "version": "0.3.0"}}
+			response["result"] = object{"protocolVersion": version, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": "pomodoro-timer", "version": "0.4.0"}}
 		case "ping":
 			response["result"] = object{}
 		case "tools/list":
 			response["result"] = object{"tools": tools}
 		case "tools/call":
-			value, err := call(path, r.Params.Name, r.Params.Arguments, time.Now())
+			var value object
+			var err error
+			if r.Params.Name == "timer_browser" {
+				if err = validate(r.Params.Arguments, object{"local": boolean}); err == nil {
+					value, err = startPage(path, r.Params.Arguments["local"] == true)
+				}
+			} else {
+				value, err = call(path, r.Params.Name, r.Params.Arguments, time.Now())
+			}
 			data, _ := json.Marshal(value)
 			text := string(data)
 			if err != nil {

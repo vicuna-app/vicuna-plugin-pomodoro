@@ -607,6 +607,11 @@
     </div>
   </section>
 
+  <div style="text-align:center;font-size:12px">
+    <button id="browserBtn" type="button" style="color:var(--accent);background:none;border:0;cursor:pointer;font:inherit;font-weight:600;padding:8px">Open in browser ↗</button>
+    <label title="Only when Vicuna runs on this device"><input id="localOnly" type="checkbox"> Same device</label>
+    <div id="browserNote" role="status" style="overflow-wrap:anywhere;color:var(--muted)">Uses private Tailscale HTTPS</div>
+  </div>
   <div class="status-bar">
     <button id="countBtn" class="count-btn" type="button" title="0 completed today · Click to reset">#1</button>
     <span class="status-dot" aria-hidden="true">·</span>
@@ -694,6 +699,38 @@
       parent.postMessage({ vicuna: 1, id, method, params }, "*");
     });
   }
+
+  const browserBtn = document.getElementById("browserBtn");
+  const browserNote = document.getElementById("browserNote");
+  const localOnly = document.getElementById("localOnly");
+  let retryUrl;
+  localOnly.addEventListener("change", () => {
+    retryUrl = null;
+    browserNote.textContent = localOnly.checked ? "Only on the Vicuna host" : "Uses private Tailscale HTTPS";
+  });
+  browserBtn.addEventListener("click", async () => {
+    browserBtn.disabled = localOnly.disabled = true;
+    try {
+      let url = retryUrl;
+      retryUrl = null;
+      if (!url) {
+        browserNote.textContent = "Connecting…";
+        const result = await request("action", { server: "timer", action: localOnly.checked ? "local" : "browser" });
+        if (result.isError) throw new Error(result.content);
+        url = JSON.parse(result.content).url;
+      }
+      if (await request("open", { url })) {
+        browserNote.textContent = "Timer opened · Keep the link private";
+      } else {
+        retryUrl = url;
+        browserNote.textContent = "Popup blocked. Click Open in browser again.";
+      }
+    } catch (error) {
+      browserNote.textContent = "Check plugin server approval. " + error.message;
+    } finally {
+      browserBtn.disabled = localOnly.disabled = false;
+    }
+  });
 
   const handlers = { theme: [] };
   addEventListener("message", (e) => {

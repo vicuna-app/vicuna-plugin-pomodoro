@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomodoro</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; display:grid; min-height:100svh; place-items:center; background:#19191d; color:#faf7f4; font:16px system-ui }
+  main { width:min(94vw,620px); text-align:center; --accent:#ff9985 }
+  nav,footer { display:flex; gap:6px; flex-wrap:wrap; justify-content:center }
+  button { background:#303037; color:inherit; font:inherit; font-size:14px; padding:12px; border:none; border-radius:14px; cursor:pointer }
+  button:hover { filter:brightness(1.2) }
+  button:disabled { opacity:.5 }
+  [aria-pressed=true],#toggle { background:var(--accent); color:#19191d; font-weight:650 }
+  #toggle { min-width:120px }
+  output { display:block; font:650 min(24vw,150px)/1.5 system-ui; letter-spacing:-.055em; font-variant-numeric:tabular-nums }
+  p { color:#bfbfc9; font-size:14px; min-height:2em }
+</style>
+<main>
+  <nav aria-label="Mode">
+    <button data-mode="pomodoro">Pomodoro</button>
+    <button data-mode="short_break">Short break</button>
+    <button data-mode="long_break">Long break</button>
+    <button data-mode="stopwatch">Stopwatch</button>
+  </nav>
+  <output aria-live="off">– – : – –</output>
+  <footer><button data-action="reset">Reset</button><button id="toggle">Start</button><button data-action="skip">Skip</button></footer>
+  <p role="status">Connecting…</p>
+</main>
+<script>
+const clock = document.querySelector("output");
+const note = document.querySelector("p");
+const toggle = document.querySelector("#toggle");
+const buttons = document.querySelectorAll("button");
+let pending = Promise.resolve();
+let connected = false;
+function sync(command = {}) {
+  pending = pending.then(async () => {
+    try {
+      const response = await fetch("timer", {
+        method: "POST", headers: { "X-Pomodoro": "1" },
+        body: JSON.stringify(command), signal: AbortSignal.timeout(5000)
+      });
+      if (!response.ok) throw new Error();
+      const state = await response.json();
+      const seconds = Math.floor(state.elapsedSeconds ?? state.remainingSeconds);
+      clock.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2,"0")).join(":");
+      document.title = clock.textContent + " · " + state.mode.replace("_"," ");
+      document.querySelector("main").style.setProperty("--accent", state.mode === "pomodoro" ? "#ff9985" : "#8ad8c2");
+      toggle.textContent = state.running ? "Pause" : "Start";
+      toggle.dataset.action = state.running ? "pause" : "start";
+      for (const button of buttons) {
+        button.disabled = false;
+        if (button.dataset.mode) button.setAttribute("aria-pressed",button.dataset.mode === state.mode);
+        if (button.dataset.action === "skip") button.hidden = state.mode === "stopwatch";
+      }
+      note.textContent = state.completedToday + " completed today";
+      connected = true;
+    } catch {
+      connected = false;
+      buttons.forEach(button => button.disabled = true);
+      note.textContent = "Sync interrupted. Retrying… If the link expired, reopen it from Vicuna.";
+    }
+  });
+  return pending;
+}
+for (const button of buttons) {
+  button.disabled = true;
+  button.onclick = () => {
+    if (!connected) return;
+    buttons.forEach(b => b.disabled = true);
+    sync({...button.dataset});
+  };
+}
+async function poll() {
+  await sync();
+  setTimeout(poll, connected ? 750 : 3000);
+}
+poll();
+</script>
+</html>

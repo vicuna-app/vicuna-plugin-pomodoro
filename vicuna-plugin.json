@@ -1,7 +1,7 @@
 {
   "id": "pomodoro",
   "name": "Pomodoro Timer",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Pomodoro countdowns and stopwatch with live sidebar updates and optional MCP controls for Work sessions.",
   "icon": "pomodoro.svg",
   "panels": [
@@ -24,7 +24,22 @@
         "macos-x86_64": "pomodoro-macos-x86_64",
         "macos-aarch64": "pomodoro-macos-aarch64",
         "windows-x86_64": "pomodoro-windows-x86_64.exe"
-      }
+      },
+      "actions": [
+        {
+          "id": "browser",
+          "label": "Open via Tailscale",
+          "tool": "timer_browser"
+        },
+        {
+          "id": "local",
+          "label": "Open on same device",
+          "tool": "timer_browser",
+          "args": {
+            "local": true
+          }
+        }
+      ]
     }
   ]
 }

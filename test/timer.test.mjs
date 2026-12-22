@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { execFileSync } from "node:child_process";
+import { createInterface } from "node:readline";
+import { execFileSync, spawn } from "node:child_process";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -22,7 +23,7 @@ test("vicuna-plugin.json is valid and references existing files", () => {
   const manifest = JSON.parse(read("vicuna-plugin.json"));
   assert.equal(manifest.id, "pomodoro");
   assert.equal(manifest.name, "Pomodoro Timer");
-  assert.equal(manifest.version, "0.3.0");
+  assert.equal(manifest.version, "0.4.0");
   assert.ok(typeof manifest.description === "string" && manifest.description.length > 0);
   assert.equal(manifest.icon, "pomodoro.svg");
   assert.ok(Array.isArray(manifest.panels) && manifest.panels.length === 1);
@@ -127,6 +128,7 @@ function createHarness({ initialStorage = {}, nowMs = Date.UTC(2026, 10, 28, 12,
   ];
 
   const byId = {
+    browserBtn: makeEl("browserBtn", "BUTTON"), browserNote: makeEl("browserNote"), localOnly: makeEl("localOnly", "INPUT"),
     clock: makeEl("clock"),
     progressFill: makeEl("progressFill"),
     startPauseBtn: makeEl("startPauseBtn", "BUTTON"),
@@ -171,6 +173,10 @@ function createHarness({ initialStorage = {}, nowMs = Date.UTC(2026, 10, 28, 12,
       sentMessages.push(msg);
       if (msg.method === "getTheme") {
         queueMicrotask(() => dispatchMessage({ vicuna: 1, id: msg.id, result: { base: "dark", vars: { "--bg": "#111" } } }));
+      } else if (msg.method === "action" || msg.method === "open") {
+        const result = msg.method === "action" ? { content: '{"url":"https://timer.example/secret/"}' }
+          : sentMessages.filter(m => m.method === "open").length > 1;
+        queueMicrotask(() => dispatchMessage({ vicuna: 1, id: msg.id, result }));
       } else if (msg.method === "storage.get") {
         const val = storage.has(msg.params.key) ? structuredClone(storage.get(msg.params.key)) : null;
         queueMicrotask(() => dispatchMessage({ vicuna: 1, id: msg.id, result: val }));
@@ -443,7 +449,7 @@ test("live panel and stdio MCP share countdowns, settings and stopwatch controls
     return JSON.parse(execFileSync(exe, [], { input, encoding: "utf8" })).result;
   }
   assert.equal(rpc("initialize", {}).serverInfo.name, "pomodoro-timer");
-  assert.equal(rpc("tools/list", {}).tools.length, 4);
+  assert.equal(rpc("tools/list", {}).tools.length, 5);
   async function call(name, args = {}, invalid = false) {
     fs.writeFileSync(data, JSON.stringify(Object.fromEntries(h.storage)));
     const reply = rpc("tools/call", { name, arguments: args });
@@ -495,4 +501,89 @@ test("an expiring panel countdown cannot overwrite an incoming MCP timer", async
   assert.equal(h.docEl.dataset.mode, "long");
   assert.equal(h.byId.clock.textContent, "01:30");
   assert.equal(h.storage.get("state").revision, "mcp-2");
+});
+
+test("remote panel opens the client URL and retries blocked popups without starting a second share", async () => {
+  const h = createHarness();
+  await h.flush();
+  h.byId.browserBtn.click();
+  await h.flush();
+  assert.match(h.byId.browserNote.textContent, /blocked/);
+  h.byId.browserBtn.click();
+  await h.flush();
+  assert.deepEqual(h.sentMessages.filter(m => m.method === "action").map(m => m.params.action), ["browser"]);
+  assert.equal(h.sentMessages.filter(m => m.method === "open" && m.params.url === "https://timer.example/secret/").length, 2);
+});
+
+test("private timer page and panel control one timer", {
+  skip: !asset || !fs.existsSync(path.join(root, asset)), timeout: 15000,
+}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pomodoro-page-"));
+  fs.mkdirSync(path.join(dir, "bin"));
+  const exe = path.join(dir, "bin", asset);
+  fs.copyFileSync(path.join(root, asset), exe);
+  const child = spawn(exe, []);
+  t.after(() => {
+    child.stdin.end();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  async function launch() {
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "timer_browser", arguments: { local: true } } }) + "\n");
+    const { result } = JSON.parse((await lines.next()).value);
+    assert.equal(result.isError, false, result.content[0].text);
+    return JSON.parse(result.content[0].text).url;
+  }
+  const url = await launch();
+  assert.equal(await launch(), url);
+  assert.equal((await fetch(new URL("/", url))).status, 404);
+  assert.equal((await fetch(url + "timer", { method: "POST" })).status, 404);
+  const html = await (await fetch(url)).text();
+  new vm.Script(extractInlineScript(html));
+  async function api(body) {
+    const res = await fetch(url + "timer", { method: "POST", headers: { "X-Pomodoro": "1" }, body: JSON.stringify(body) });
+    assert.equal(res.status, 200);
+    return res.json();
+  }
+  const h = createHarness({ nowMs: Date.now() });
+  await h.flush();
+  const file = path.join(dir, "data.json");
+  h.modeBtns[1].click();
+  await h.flush();
+  fs.writeFileSync(file, JSON.stringify(Object.fromEntries(h.storage)));
+  assert.equal((await api({})).mode, "short_break");
+  assert.equal((await api({ action: "start" })).running, true);
+  assert.equal((await api({ action: "pause" })).running, false);
+  assert.equal((await api({ mode: "stopwatch" })).elapsedSeconds, 0);
+  await api({ action: "start" });
+  for (const [k,v] of Object.entries(JSON.parse(fs.readFileSync(file)))) h.storage.set(k,v);
+  h.advanceMs(3000);
+  await h.flush();
+  assert.match(h.titleHistory.at(-1), /Stopwatch/);
+  assert.equal((await api({ action: "reset" })).elapsedSeconds, 0);
+});
+
+test("Tailscale launch skips occupied ports and returns a private HTTPS link", {
+  skip: platform === "windows" || !asset || !fs.existsSync(path.join(root, asset)), timeout: 15000,
+}, t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pomodoro-serve-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "bin"));
+  const exe = path.join(dir, "bin", asset);
+  fs.copyFileSync(path.join(root, asset), exe);
+  fs.writeFileSync(path.join(dir, "tailscale"), `#!/bin/sh
+case "$1" in --socket=*) shift;; esac
+case "$*" in
+  "serve status --json") echo '{"TCP":{"17431":{"HTTPS":true}}}' ;;
+  "serve --https=17432 http://127.0.0.1:"*) echo 'https://host.example.ts.net:17432/'; exec sleep 15 ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const input = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "timer_browser", arguments: {} } }) + "\n";
+  const { result } = JSON.parse(execFileSync(exe, [], { input, encoding: "utf8",
+    env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH } }));
+  assert.equal(result.isError, false, result.content[0].text);
+  assert.match(JSON.parse(result.content[0].text).url, /^https:\/\/host\.example\.ts\.net:17432\/[a-f0-9]{48}\/$/);
 });

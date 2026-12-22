@@ -16,5 +16,5 @@ for target in linux-x86_64 linux-aarch64 macos-x86_64 macos-aarch64 windows-x86_
     *-x86_64) export GOARCH=amd64 ;;
   esac
   echo "Building $target"
-  go build -trimpath -ldflags="-s -w" -o "pomodoro-$target$suffix" ./mcp/main.go
+  go build -trimpath -ldflags="-s -w" -o "pomodoro-$target$suffix" ./mcp/main.go ./mcp/browser.go
 done

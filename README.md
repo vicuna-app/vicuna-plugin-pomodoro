@@ -44,3 +44,11 @@ Try asking “Start a 12-minute focus timer”, “How much time is left?”, or
 Run `./build.sh` with Go 1.24 or newer to build all five platform assets, or pass a single platform such as `./build.sh linux-x86_64`. Then run `node --test test/*.mjs` with Node 22 or newer. The integration test uses the native binary in a temporary plugin directory.
 
 For a local install, select the built plugin directory. For GitHub releases, attach all five binaries named in the manifest alongside `vicuna-plugin.json`, `pomodoro.html`, and `pomodoro.svg`.
+
+## Open in browser (v0.4.0)
+
+Approve the bundled server in Settings → Plugins after updating, then click **Open in browser ↗** in the panel. The default uses the Vicuna host's Tailscale CLI and a temporary private HTTPS Serve mapping. Both devices need access to the same tailnet, with Serve enabled and permission to reach the chosen port (17431–17440). No public Funnel is used. For a browser on the host itself, check **Same device** to use loopback without Tailscale. If a popup is blocked, click the button again.
+
+The browser reads the shared timer about once a second. Change modes, start, pause, reset or skip from either view. Keep the panel open for chimes and automatic phase starts. Settings stay in the panel.
+
+Anyone who can reach the URL and has the full private link can control the timer. Keep it private. The page runs for up to two hours or until the plugin server stops. Reopening an active link reuses its original expiry. The optional timer_browser MCP tool returns the same control URL. Use local=true for same-device access.
