@@ -5,17 +5,29 @@
 <title>Pomodoro</title>
 <style>
   * { box-sizing:border-box }
-  body { margin:0; display:grid; min-height:100svh; place-items:center; background:#19191d; color:#faf7f4; font:16px system-ui }
+  :root { color-scheme:light dark }
+  :root[data-theme="light"] { color-scheme:light }
+  :root[data-theme="dark"] { color-scheme:dark }
+  .theme { position:absolute; top:16px; right:16px; font-size:14px }
+  select { font:inherit; color:inherit; background:light-dark(#ecebef,#303037); border:0; padding:8px; border-radius:10px }
+  body { margin:0; display:grid; min-height:100svh; place-items:center; background:light-dark(#faf9f7,#19191d); color:light-dark(#222229,#faf7f4); padding:64px 0; font:16px system-ui }
   main { width:min(94vw,620px); text-align:center; --accent:#ff9985 }
   nav,footer { display:flex; gap:6px; flex-wrap:wrap; justify-content:center }
-  button { background:#303037; color:inherit; font:inherit; font-size:14px; padding:12px; border:none; border-radius:14px; cursor:pointer }
+  button { background:light-dark(#ecebef,#303037); color:inherit; font:inherit; font-size:14px; padding:12px; border:none; border-radius:14px; cursor:pointer }
   button:hover { filter:brightness(1.2) }
   button:disabled { opacity:.5 }
   [aria-pressed=true],#toggle { background:var(--accent); color:#19191d; font-weight:650 }
   #toggle { min-width:120px }
   output { display:block; font:650 min(24vw,150px)/1.5 system-ui; letter-spacing:-.055em; font-variant-numeric:tabular-nums }
-  p { color:#bfbfc9; font-size:14px; min-height:2em }
+  p { color:light-dark(#585862,#bfbfc9); font-size:14px; min-height:2em }
 </style>
+<label class="theme">Theme
+  <select id="theme">
+    <option value="system">System</option>
+    <option value="light">Light</option>
+    <option value="dark">Dark</option>
+  </select>
+</label>
 <main>
   <nav aria-label="Mode">
     <button data-mode="pomodoro">Pomodoro</button>
@@ -28,6 +40,16 @@
   <p role="status">Connecting…</p>
 </main>
 <script>
+const theme = document.querySelector("#theme");
+try {
+  const saved = localStorage.getItem("pomodoro-theme");
+  if (saved === "light" || saved === "dark") theme.value = saved;
+} catch {}
+document.documentElement.dataset.theme = theme.value;
+theme.onchange = () => {
+  document.documentElement.dataset.theme = theme.value;
+  try { localStorage.setItem("pomodoro-theme", theme.value); } catch {}
+};
 const clock = document.querySelector("output");
 const note = document.querySelector("p");
 const toggle = document.querySelector("#toggle");

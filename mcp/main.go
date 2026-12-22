@@ -304,7 +304,7 @@ func main() {
 			default:
 				version = "2025-06-18"
 			}
-			response["result"] = object{"protocolVersion": version, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": "pomodoro-timer", "version": "0.4.0"}}
+			response["result"] = object{"protocolVersion": version, "capabilities": object{"tools": object{}}, "serverInfo": object{"name": "pomodoro-timer", "version": "0.4.1"}}
 		case "ping":
 			response["result"] = object{}
 		case "tools/list":

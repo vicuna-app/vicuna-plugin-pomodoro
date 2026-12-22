@@ -23,7 +23,7 @@ test("vicuna-plugin.json is valid and references existing files", () => {
   const manifest = JSON.parse(read("vicuna-plugin.json"));
   assert.equal(manifest.id, "pomodoro");
   assert.equal(manifest.name, "Pomodoro Timer");
-  assert.equal(manifest.version, "0.4.0");
+  assert.equal(manifest.version, "0.4.1");
   assert.ok(typeof manifest.description === "string" && manifest.description.length > 0);
   assert.equal(manifest.icon, "pomodoro.svg");
   assert.ok(Array.isArray(manifest.panels) && manifest.panels.length === 1);
